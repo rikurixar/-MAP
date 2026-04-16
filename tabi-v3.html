@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>TABI</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: #000; font-family: 'Syne', 'Noto Sans JP', sans-serif; }
+
+/* ═══ FULL SCREEN MAP ═══ */
+#map {
+  position: fixed; inset: 0;
+  width: 100%; height: 100%;
+  z-index: 0;
+}
+.leaflet-control-zoom { display: none; }
+.leaflet-control-attribution { display: none; }
+
+/* ═══ TOP BAR ═══ */
+.top-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  padding: 20px 20px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.top-bar > * { pointer-events: all; }
+
+.app-logo {
+  background: #fff;
+  color: #000;
+  font-family: 'Syne', sans-serif;
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  padding: 8px 16px;
+  border-radius: 100px;
+  text-transform: uppercase;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+}
+
+.trip-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255,255,255,0.15);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 100px;
+  padding: 7px 14px 7px 10px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.trip-switcher:hover { background: rgba(255,255,255,0.22); }
+.trip-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  flex-shrink: 0;
+}
+.trip-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  letter-spacing: 0.04em;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trip-arrow { font-size: 9px; color: rgba(255,255,255,0.7); }
+
+/* trip dropdown */
+.trip-menu {
+  position: absolute;
+  top: 100%; right: 0;
+  margin-top: 8px;
+  background: rgba(20,20,20,0.92);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 18px;
+  overflow: hidden;
+  min-width: 180px;
+  display: none;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+.trip-menu.open { display: block; animation: menuIn 0.2s cubic-bezier(.34,1.56,.64,1); }
+@keyframes menuIn {
+  from { opacity:0; transform: scale(0.9) translateY(-8px); transform-origin: top right; }
+  to   { opacity:1; transform: scale(1) translateY(0); }
+}
+.trip-menu-item {
+  padding: 13px 18px;
+  font-size: 13px;
+  color: rgba(255,255,255,0.85);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  transition: background 0.12s;
+  font-weight: 500;
+}
+.trip-menu-item:last-child { border: none; }
+.trip-menu-item:hover { background: rgba(255,255,255,0.08); }
+.trip-menu-item.active { color: #fff; }
+.trip-menu-item.active::after { content: '✓'; font-size: 11px; opacity: 0.6; }
+.trip-menu-count { font-size: 11px; opacity: 0.4; margin-left: 8px; }
+.trip-menu-new {
+  padding: 13px 18px;
+  font-size: 13px;
+  color: rgba(255,255,255,0.5);
+  cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  transition: background 0.12s;
+}
+.trip-menu-new:hover { background: rgba(255,255,255,0.06); color: #fff; }
+
+/* ═══ STATS CHIPS (mid-screen) ═══ */
+.stats-strip {
+  position: fixed;
+  top: 80px; left: 20px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.stat-chip {
+  background: rgba(0,0,0,0.55);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 12px;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0;
+  transform: translateX(-10px);
+  transition: opacity 0.3s, transform 0.3s;
+}
+.stat-chip.visible { opacity: 1; transform: translateX(0); }
+.stat-chip-icon { font-size: 11px; opacity: 0.6; }
+.stat-chip-val { font-size: 13px; font-weight: 700; color: #fff; }
+.stat-chip-label { font-size: 10px; color: rgba(255,255,255,0.45); letter-spacing: 0.05em; }
+
+/* ═══ BOTTOM SHEET ═══ */
+.sheet {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  z-index: 200;
+  background: rgba(12,12,14,0.96);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border-radius: 28px 28px 0 0;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  transition: transform 0.4s cubic-bezier(.32,.72,0,1);
+  transform: translateY(calc(100% - 88px));
+  max-height: 75vh;
+  display: flex;
+  flex-direction: column;
+}
+.sheet.expanded { transform: translateY(0); }
+
+.sheet-handle-area {
+  padding: 12px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.sheet-handle {
+  width: 36px; height: 4px;
+  background: rgba(255,255,255,0.2);
+  border-radius: 2px;
+  margin-bottom: 12px;
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px 14px;
+  width: 100%;
+}
+.sheet-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 0.02em;
+}
+.sheet-count {
+  font-size: 12px;
+  color: rgba(255,255,255,0.35);
+  font-weight: 500;
+}
+
+/* search input row */
+.search-row {
+  padding: 0 16px 16px;
+  display: flex;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.search-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 12px 16px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.search-field:focus-within {
+  border-color: rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.1);
+}
+.search-icon { font-size: 14px; opacity: 0.4; flex-shrink: 0; }
+.search-field input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-family: 'Syne', 'Noto Sans JP', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  color: #fff;
+}
+.search-field input::placeholder { color: rgba(255,255,255,0.3); }
+.add-btn {
+  width: 48px; height: 48px;
+  border-radius: 16px;
+  background: #fff;
+  border: none;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  font-weight: 300;
+  color: #000;
+  transition: transform 0.15s, opacity 0.15s;
+  flex-shrink: 0;
+}
+.add-btn:hover { opacity: 0.85; }
+.add-btn:active { transform: scale(0.92); }
+
+/* place list */
+.place-list {
+  overflow-y: auto;
+  flex: 1;
+  padding: 0 16px 32px;
+}
+.place-list::-webkit-scrollbar { display: none; }
+
+.empty-sheet {
+  text-align: center;
+  padding: 24px 0 8px;
+  color: rgba(255,255,255,0.25);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  line-height: 1.8;
+}
+
+.place-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  cursor: grab;
+  transition: opacity 0.15s;
+  animation: cardIn 0.3s cubic-bezier(.34,1.56,.64,1) both;
+}
+.place-card:last-child { border-bottom: none; }
+.place-card:active { opacity: 0.7; cursor: grabbing; }
+.place-card.drag-over { background: rgba(255,255,255,0.04); border-radius: 12px; }
+@keyframes cardIn {
+  from { opacity:0; transform: translateY(12px); }
+  to   { opacity:1; transform: translateY(0); }
+}
+
+.place-num {
+  width: 36px; height: 36px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.1);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
+.place-info { flex: 1; min-width: 0; }
+.place-n {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: 2px;
+}
+.place-a {
+  font-size: 11px;
+  color: rgba(255,255,255,0.35);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: 'Noto Sans JP', sans-serif;
+  font-weight: 300;
+}
+.place-memo {
+  font-size: 11px;
+  color: rgba(120,200,180,0.8);
+  margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-style: italic;
+}
+.place-btns {
+  display: flex; gap: 4px; flex-shrink: 0;
+}
+.pbt {
+  width: 32px; height: 32px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.06);
+  border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  color: rgba(255,255,255,0.5);
+  transition: background 0.15s, color 0.15s;
+}
+.pbt:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.pbt.del:hover { background: rgba(220,80,80,0.2); color: #e05555; }
+
+/* ═══ ADD BTN FLOATING ═══ */
+.fab {
+  position: fixed;
+  right: 20px;
+  bottom: 104px;
+  z-index: 150;
+  width: 52px; height: 52px;
+  border-radius: 18px;
+  background: #fff;
+  border: none;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px;
+  color: #000;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  transition: transform 0.2s cubic-bezier(.34,1.56,.64,1), opacity 0.2s;
+}
+.fab:hover { transform: scale(1.08); }
+.fab:active { transform: scale(0.94); }
+
+/* ═══ NOTE MODAL ═══ */
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 500;
+  display: flex; align-items: flex-end;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.25s;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.overlay.open { opacity: 1; pointer-events: all; }
+.note-sheet {
+  width: 100%;
+  background: rgba(18,18,22,0.98);
+  border-radius: 28px 28px 0 0;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding: 20px 20px 40px;
+  transform: translateY(20px);
+  transition: transform 0.3s cubic-bezier(.32,.72,0,1);
+}
+.overlay.open .note-sheet { transform: translateY(0); }
+.note-eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.35);
+  margin-bottom: 6px;
+}
+.note-place-name {
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  margin-bottom: 16px;
+}
+.note-ta {
+  width: 100%;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 14px;
+  font-weight: 300;
+  color: #fff;
+  resize: none; outline: none;
+  height: 88px;
+  line-height: 1.7;
+  margin-bottom: 14px;
+}
+.note-ta:focus { border-color: rgba(255,255,255,0.3); }
+.note-ta::placeholder { color: rgba(255,255,255,0.25); }
+.note-actions {
+  display: flex; gap: 10px;
+}
+.note-btn {
+  flex: 1;
+  padding: 14px;
+  border-radius: 16px;
+  border: none;
+  font-family: 'Syne', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.note-btn:hover { opacity: 0.85; }
+.note-btn.cancel { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+.note-btn.save { background: #fff; color: #000; }
+
+/* ═══ NEW TRIP OVERLAY ═══ */
+.new-trip-sheet {
+  width: 100%;
+  background: rgba(18,18,22,0.98);
+  border-radius: 28px 28px 0 0;
+  border-top: 1px solid rgba(255,255,255,0.08);
+  padding: 20px 20px 40px;
+  transform: translateY(20px);
+  transition: transform 0.3s cubic-bezier(.32,.72,0,1);
+}
+.overlay.open .new-trip-sheet { transform: translateY(0); }
+.trip-input {
+  width: 100%;
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-family: 'Syne', 'Noto Sans JP', sans-serif;
+  font-size: 15px;
+  color: #fff;
+  outline: none;
+  margin-bottom: 14px;
+}
+.trip-input:focus { border-color: rgba(255,255,255,0.3); }
+.trip-input::placeholder { color: rgba(255,255,255,0.25); }
+
+/* ═══ LOADING PILL ═══ */
+.loading-pill {
+  position: fixed;
+  top: 20px; left: 50%; transform: translateX(-50%) translateY(-60px);
+  background: rgba(20,20,24,0.92);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 100px;
+  padding: 10px 20px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.7);
+  letter-spacing: 0.1em;
+  z-index: 9000;
+  transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+  text-transform: uppercase;
+}
+.loading-pill.show { transform: translateX(-50%) translateY(0); }
+
+/* ═══ TOAST ═══ */
+.toast-pill {
+  position: fixed;
+  bottom: 110px; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: rgba(255,255,255,0.12);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 100px;
+  padding: 10px 22px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #fff;
+  z-index: 9000;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.toast-pill.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- TOP BAR -->
+<div class="top-bar">
+  <div class="app-logo">TABI</div>
+  <div style="position:relative">
+    <div class="trip-switcher" onclick="toggleMenu()" id="tripSwitcher">
+      <div class="trip-dot"></div>
+      <div class="trip-name" id="tripName">旅 #1</div>
+      <div class="trip-arrow">▾</div>
+    </div>
+    <div class="trip-menu" id="tripMenu">
+      <div id="tripMenuList"></div>
+      <div class="trip-menu-new" onclick="openNewTrip()">
+        <span style="font-size:16px;opacity:0.5">+</span> 新しい旅を作る
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- STATS CHIPS -->
+<div class="stats-strip" id="statsStrip">
+  <div class="stat-chip" id="chipDist">
+    <span class="stat-chip-icon">📍</span>
+    <span class="stat-chip-val" id="cvDist">—</span>
+    <span class="stat-chip-label">km</span>
+  </div>
+  <div class="stat-chip" id="chipWalk">
+    <span class="stat-chip-icon">🚶</span>
+    <span class="stat-chip-val" id="cvWalk">—</span>
+  </div>
+  <div class="stat-chip" id="chipCar">
+    <span class="stat-chip-icon">🚗</span>
+    <span class="stat-chip-val" id="cvCar">—</span>
+  </div>
+</div>
+
+<!-- BOTTOM SHEET -->
+<div class="sheet" id="sheet">
+  <div class="sheet-handle-area" onclick="toggleSheet()">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="sheet-title">スポット</div>
+      <div class="sheet-count" id="sheetCount">0 places</div>
+    </div>
+  </div>
+  <div class="search-row">
+    <div class="search-field">
+      <div class="search-icon">🔍</div>
+      <input id="placeInput" type="text" placeholder="場所名・住所を入力"/>
+    </div>
+    <button class="add-btn" onclick="addPlace()">+</button>
+  </div>
+  <div class="place-list" id="placeList">
+    <div class="empty-sheet">まだスポットがありません<br>行きたい場所を追加しよう</div>
+  </div>
+</div>
+
+<!-- NOTE OVERLAY -->
+<div class="overlay" id="noteOverlay" onclick="closeNoteIf(event)">
+  <div class="note-sheet">
+    <div class="note-eyebrow">メモ</div>
+    <div class="note-place-name" id="noteTitle"></div>
+    <textarea class="note-ta" id="noteTA" placeholder="営業時間、予算、持ち物など..."></textarea>
+    <div class="note-actions">
+      <button class="note-btn cancel" onclick="closeNote()">キャンセル</button>
+      <button class="note-btn save" onclick="saveNote()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW TRIP OVERLAY -->
+<div class="overlay" id="newTripOverlay" onclick="closeNewTripIf(event)">
+  <div class="new-trip-sheet">
+    <div class="note-eyebrow">新しい旅</div>
+    <div class="note-place-name" style="margin-bottom:16px">旅の名前を入力</div>
+    <input class="trip-input" id="tripInput" type="text" placeholder="例：京都3泊4日"/>
+    <div class="note-actions">
+      <button class="note-btn cancel" onclick="closeNewTrip()">キャンセル</button>
+      <button class="note-btn save" onclick="createTrip()">作成</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOADING -->
+<div class="loading-pill" id="loadPill">SEARCHING...</div>
+
+<!-- TOAST -->
+<div class="toast-pill" id="toast"></div>
+
+<script>
+const SK = 'tabi_v3';
+let state = { cur: 0, trips: [] };
+let map, line, markers = [], noteId = null, dragIdx = null;
+let sheetOpen = false;
+
+function load() {
+  try { const s = localStorage.getItem(SK); if(s) state = JSON.parse(s); } catch(e){}
+  if (!state.trips?.length) { state.trips=[{id:Date.now(),name:'旅 #1',places:[]}]; state.cur=0; }
+}
+function save() { try { localStorage.setItem(SK, JSON.stringify(state)); } catch(e){} }
+function ps() { return state.trips[state.cur]?.places || []; }
+
+// MAP
+function initMap() {
+  map = L.map('map', { zoomControl:false, attributionControl:false }).setView([35.6812,139.7671],11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+  line = L.polyline([],{color:'#ffffff',weight:2,dashArray:'4 8',opacity:0.5}).addTo(map);
+  map.on('click', () => { if(sheetOpen) collapseSheet(); });
+}
+
+function icon(n) {
+  return L.divIcon({
+    html:`<div style="width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,0.95);display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-size:14px;font-weight:700;color:#000;box-shadow:0 4px 20px rgba(0,0,0,0.35)">${n}</div>`,
+    className:'',iconSize:[36,36],iconAnchor:[18,18],popupAnchor:[0,-22]
+  });
+}
+
+async function geocode(q) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&accept-language=ja`,{headers:{'User-Agent':'Tabi/3.0'}});
+  const d = await r.json();
+  if(d?.length) return {lat:+d[0].lat,lng:+d[0].lon,display:d[0].display_name.split(',').slice(0,2).join(', ')};
+  return null;
+}
+
+async function addPlace() {
+  const el=document.getElementById('placeInput');
+  const q=el.value.trim(); if(!q) return;
+  setLoad(true); el.disabled=true;
+  try {
+    const g=await geocode(q);
+    if(!g){toast('見つかりませんでした');return;}
+    ps().push({id:Date.now(),name:q,display:g.display,lat:g.lat,lng:g.lng,note:''});
+    save(); render(); el.value='';
+    toast(q + ' を追加');
+  } catch {toast('検索に失敗しました');}
+  finally {setLoad(false);el.disabled=false;el.focus();}
+}
+
+function removePl(id) { state.trips[state.cur].places=ps().filter(p=>p.id!==id); save();render(); }
+
+function render() {
+  const p=ps();
+  markers.forEach(m=>map.removeLayer(m)); markers=[];
+  p.forEach((pl,i)=>{
+    const m=L.marker([pl.lat,pl.lng],{icon:icon(i+1)}).addTo(map);
+    m.bindPopup(`<div style="font-family:'Syne',sans-serif;padding:2px"><div style="font-size:10px;letter-spacing:.15em;opacity:.5;margin-bottom:3px">STOP ${i+1}</div><div style="font-size:14px;font-weight:700;margin-bottom:3px">${pl.name}</div><div style="font-size:11px;opacity:.5">${pl.display}</div>${pl.note?`<div style="font-size:11px;color:#3cb;margin-top:5px;font-style:italic">${pl.note}</div>`:''}</div>`);
+    markers.push(m);
+  });
+  line.setLatLngs(p.map(pl=>[pl.lat,pl.lng]));
+  if(p.length===1) map.flyTo([p[0].lat,p[0].lng],13,{duration:1});
+  else if(p.length>=2) map.fitBounds(L.latLngBounds(p.map(pl=>[pl.lat,pl.lng])),{padding:[80,80],duration:1});
+
+  // list
+  const el=document.getElementById('placeList');
+  el.innerHTML = p.length===0
+    ? `<div class="empty-sheet">まだスポットがありません<br>行きたい場所を追加しよう</div>`
+    : p.map((pl,i)=>`
+      <div class="place-card" draggable="true" data-id="${pl.id}" data-idx="${i}"
+           ondragstart="ds(event)" ondragover="dv(event)" ondrop="dp(event)" ondragleave="dl(event)"
+           onclick="flyTo(${pl.lat},${pl.lng},${i})">
+        <div class="place-num">${i+1}</div>
+        <div class="place-info">
+          <div class="place-n">${pl.name}</div>
+          <div class="place-a">${pl.display}</div>
+          ${pl.note?`<div class="place-memo">${pl.note}</div>`:''}
+        </div>
+        <div class="place-btns" onclick="event.stopPropagation()">
+          <button class="pbt" onclick="openNote(${pl.id},'${esc(pl.name)}','${esc(pl.note)}')">✎</button>
+          <button class="pbt del" onclick="removePl(${pl.id})">✕</button>
+        </div>
+      </div>`).join('');
+
+  document.getElementById('sheetCount').textContent = p.length + ' places';
+
+  // stats
+  let dist=0;
+  for(let i=0;i<p.length-1;i++) dist+=hav(p[i],p[i+1]);
+  const hasData = p.length>=2;
+  ['chipDist','chipWalk','chipCar'].forEach((id,i)=>{
+    document.getElementById(id).classList.toggle('visible',hasData);
+  });
+  if(hasData) {
+    document.getElementById('cvDist').textContent=dist.toFixed(1);
+    document.getElementById('cvWalk').textContent=fmtMin(dist/4.5*60);
+    document.getElementById('cvCar').textContent=fmtMin(dist/30*60);
+  }
+
+  // trip UI
+  document.getElementById('tripName').textContent = state.trips[state.cur]?.name || '旅';
+  const ml=document.getElementById('tripMenuList');
+  ml.innerHTML=state.trips.map((t,i)=>`
+    <div class="trip-menu-item ${i===state.cur?'active':''}" onclick="switchTrip(${i})">
+      ${t.name}<span class="trip-menu-count">${t.places.length}</span>
+    </div>`).join('');
+}
+
+function flyTo(lat,lng,idx) {
+  map.flyTo([lat,lng],14,{duration:0.8});
+  setTimeout(()=>markers[idx]?.openPopup(),850);
+}
+
+// sheet
+function toggleSheet() {
+  sheetOpen=!sheetOpen;
+  document.getElementById('sheet').classList.toggle('expanded',sheetOpen);
+}
+function collapseSheet() {
+  sheetOpen=false;
+  document.getElementById('sheet').classList.remove('expanded');
+}
+
+// trip
+function toggleMenu() {
+  document.getElementById('tripMenu').classList.toggle('open');
+}
+function switchTrip(i) {
+  state.cur=i; save(); render();
+  document.getElementById('tripMenu').classList.remove('open');
+}
+function openNewTrip() {
+  document.getElementById('tripMenu').classList.remove('open');
+  document.getElementById('newTripOverlay').classList.add('open');
+  setTimeout(()=>document.getElementById('tripInput').focus(),100);
+}
+function closeNewTrip() { document.getElementById('newTripOverlay').classList.remove('open'); document.getElementById('tripInput').value=''; }
+function closeNewTripIf(e) { if(e.target===e.currentTarget) closeNewTrip(); }
+function createTrip() {
+  const name=document.getElementById('tripInput').value.trim()||`旅 #${state.trips.length+1}`;
+  state.trips.push({id:Date.now(),name,places:[]}); state.cur=state.trips.length-1;
+  save(); render(); closeNewTrip();
+}
+
+// note
+function openNote(id,name,note) {
+  noteId=id;
+  document.getElementById('noteTitle').textContent=name;
+  document.getElementById('noteTA').value=note;
+  document.getElementById('noteOverlay').classList.add('open');
+  setTimeout(()=>document.getElementById('noteTA').focus(),100);
+}
+function closeNote() { document.getElementById('noteOverlay').classList.remove('open'); }
+function closeNoteIf(e) { if(e.target===e.currentTarget) closeNote(); }
+function saveNote() {
+  if(!noteId) return;
+  const p=ps().find(p=>p.id===noteId);
+  if(p) { p.note=document.getElementById('noteTA').value.trim(); save(); render(); }
+  closeNote(); toast('メモを保存しました');
+}
+
+// drag
+function ds(e){dragIdx=+e.currentTarget.dataset.idx;e.dataTransfer.effectAllowed='move';}
+function dv(e){e.preventDefault();e.currentTarget.classList.add('drag-over');}
+function dl(e){e.currentTarget.classList.remove('drag-over');}
+function dp(e){
+  e.preventDefault();e.currentTarget.classList.remove('drag-over');
+  const to=+e.currentTarget.dataset.idx;
+  if(dragIdx===null||dragIdx===to)return;
+  ps().splice(to,0,ps().splice(dragIdx,1)[0]);
+  dragIdx=null;save();render();
+}
+
+// util
+function hav(a,b){const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLng=(b.lng-a.lng)*Math.PI/180,x=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2;return R*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
+function fmtMin(m){return m<60?Math.round(m)+'分':Math.floor(m/60)+'h'+Math.round(m%60)+'m';}
+function esc(s){return(s||'').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/\n/g,' ');}
+
+let loadT;
+function setLoad(v){document.getElementById('loadPill').classList.toggle('show',v);}
+
+let toastT;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg;el.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600);
+}
+
+document.getElementById('placeInput').addEventListener('keydown',e=>{if(e.key==='Enter')addPlace();});
+document.getElementById('tripInput').addEventListener('keydown',e=>{if(e.key==='Enter')createTrip();});
+document.addEventListener('click',e=>{
+  if(!document.getElementById('tripSwitcher').contains(e.target))
+    document.getElementById('tripMenu').classList.remove('open');
+});
+
+load(); initMap(); render();
+</script>
+</body>
+</html>
